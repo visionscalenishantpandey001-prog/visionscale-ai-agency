@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>VisionScale — AI Agency Control Panel</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --accent:#6c5ce7; --accent2:#00d2a0;
+    --text:#e8e9ed; --muted:#8b8f9a; --border:#2a2e38; --danger:#ff5d5d;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);}
+  header{padding:20px 28px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  header h1{font-size:18px;margin:0;font-weight:600;}
+  header span{color:var(--accent2);}
+  .layout{display:grid;grid-template-columns:280px 1fr;min-height:calc(100vh - 65px);}
+  nav{border-right:1px solid var(--border);padding:18px;}
+  nav button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--muted);
+    padding:10px 12px;border-radius:8px;cursor:pointer;font-size:14px;margin-bottom:4px;}
+  nav button.active{background:var(--panel2);color:var(--text);}
+  main{padding:28px;overflow-y:auto;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:18px;}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+  .stat{background:var(--panel2);border-radius:10px;padding:16px;text-align:center;}
+  .stat .num{font-size:26px;font-weight:700;color:var(--accent2);}
+  .stat .lbl{font-size:12px;color:var(--muted);margin-top:4px;}
+  input,select,textarea{width:100%;padding:9px 10px;background:var(--panel2);border:1px solid var(--border);
+    border-radius:8px;color:var(--text);margin-bottom:10px;font-size:13px;}
+  textarea{min-height:90px;font-family:inherit;}
+  button.btn{background:var(--accent);border:none;color:#fff;padding:9px 16px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;}
+  button.btn.secondary{background:var(--panel2);border:1px solid var(--border);}
+  button.btn.danger{background:var(--danger);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;}
+  th{color:var(--muted);font-weight:500;}
+  .badge{padding:3px 8px;border-radius:20px;font-size:11px;font-weight:600;}
+  .b-new{background:#2d3250;color:#9aa3ff;}
+  .b-contacted{background:#1e3a34;color:#00d2a0;}
+  .b-followed_up{background:#3a3320;color:#ffd166;}
+  .b-replied{background:#203a52;color:#5ec2ff;}
+  .b-won{background:#1f4a2e;color:#5fd97c;}
+  .b-lost{background:#4a1f1f;color:#ff5d5d;}
+  .row{display:flex;gap:10px;}
+  .row > *{flex:1;}
+  .tag{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--border);
+    border-radius:20px;padding:5px 10px;font-size:12px;margin:3px;}
+  .tag.active{border-color:var(--accent);color:var(--accent2);}
+  .log-item{font-size:12px;color:var(--muted);padding:5px 0;border-bottom:1px solid var(--border);}
+  #qrBox{text-align:center;padding:20px;}
+  #qrBox img{max-width:220px;border-radius:8px;}
+  .pill{font-size:12px;padding:4px 10px;border-radius:20px;}
+  .pill.ok{background:#1f4a2e;color:#5fd97c;}
+  .pill.off{background:#4a1f1f;color:#ff5d5d;}
+  .hint{color:var(--muted);font-size:12px;margin-top:-4px;margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>VisionScale <span>AI Agency</span> — Control Panel</h1>
+  <div id="waStatusPill" class="pill off">WhatsApp: checking...</div>
+</header>
+
+<div class="layout">
+  <nav>
+    <button class="navbtn active" data-tab="overview">📊 CEO Overview</button>
+    <button class="navbtn" data-tab="leads">🧑‍💼 Leads</button>
+    <button class="navbtn" data-tab="sectors">🎯 Sectors</button>
+    <button class="navbtn" data-tab="templates">✉️ Message Templates</button>
+    <button class="navbtn" data-tab="quote">📎 Quote File</button>
+    <button class="navbtn" data-tab="whatsapp">📱 WhatsApp Connect</button>
+    <button class="navbtn" data-tab="settings">⚙️ Settings</button>
+  </nav>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="tab-overview">
+      <div class="card">
+        <h3>Today's Summary</h3>
+        <div class="grid4" id="statsGrid"></div>
+        <div class="row" style="margin-top:16px;">
+          <button class="btn" onclick="runOutreach()">🚀 Run Outreach Now</button>
+          <button class="btn secondary" onclick="runFollowups()">🔁 Run Follow-ups Now</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Activity Feed</h3>
+        <div id="activityFeed"></div>
+      </div>
+    </section>
+
+    <!-- LEADS -->
+    <section id="tab-leads" style="display:none;">
+      <div class="card">
+        <h3>Add Lead</h3>
+        <div class="row">
+          <input id="leadName" placeholder="Contact Name">
+          <input id="leadCompany" placeholder="Company Name">
+        </div>
+        <div class="row">
+          <input id="leadEmail" placeholder="Email">
+          <input id="leadWhatsapp" placeholder="WhatsApp (with country code, e.g. 91XXXXXXXXXX)">
+        </div>
+        <select id="leadSector"></select>
+        <button class="btn" onclick="addLead()">Add Lead</button>
+      </div>
+      <div class="card">
+        <h3>All Leads</h3>
+        <select id="filterSector" onchange="loadLeads()" style="max-width:240px;">
+          <option value="">All Sectors</option>
+        </select>
+        <table>
+          <thead><tr><th>Name</th><th>Company</th><th>Sector</th><th>Email</th><th>WhatsApp</th><th>Status</th><th></th></tr></thead>
+          <tbody id="leadsTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTORS -->
+    <section id="tab-sectors" style="display:none;">
+      <div class="card">
+        <h3>Manage Sectors</h3>
+        <p class="hint">Switch the active sector anytime — new leads default to this unless overridden.</p>
+        <div class="row">
+          <input id="newSector" placeholder="Add new sector e.g. Hotels, Salons, Gyms">
+          <button class="btn" onclick="addSector()" style="max-width:140px;">Add</button>
+        </div>
+        <div id="sectorTags"></div>
+      </div>
+    </section>
+
+    <!-- TEMPLATES -->
+    <section id="tab-templates" style="display:none;">
+      <div class="card">
+        <h3>Email Template</h3>
+        <p class="hint">Use {{name}}, {{company}}, {{sector}} as placeholders.</p>
+        <input id="tplEmailSubject" placeholder="Subject">
+        <textarea id="tplEmailBody" placeholder="Email body"></textarea>
+      </div>
+      <div class="card">
+        <h3>WhatsApp Template</h3>
+        <textarea id="tplWhatsapp" placeholder="WhatsApp message"></textarea>
+      </div>
+      <div class="card">
+        <h3>Follow-up Template</h3>
+        <textarea id="tplFollowup" placeholder="Follow-up message"></textarea>
+      </div>
+      <button class="btn" onclick="saveTemplates()">Save Templates</button>
+    </section>
+
+    <!-- QUOTE -->
+    <section id="tab-quote" style="display:none;">
+      <div class="card">
+        <h3>Upload Quote / Proposal (PDF or PPT)</h3>
+        <p class="hint">This file is automatically attached to every outreach email & WhatsApp message.</p>
+        <input type="file" id="quoteFileInput" accept=".pdf,.ppt,.pptx">
+        <button class="btn" onclick="uploadQuote()">Upload</button>
+        <p id="currentQuoteFile" class="hint"></p>
+      </div>
+    </section>
+
+    <!-- WHATSAPP -->
+    <section id="tab-whatsapp" style="display:none;">
+      <div class="card" id="qrBox">
+        <h3>Connect WhatsApp</h3>
+        <p class="hint">Open WhatsApp on your phone → Settings → Linked Devices → Link a Device → scan below.</p>
+        <div id="qrContainer">Waiting for QR code...</div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" style="display:none;">
+      <div class="card">
+        <h3>Agent Settings</h3>
+        <label>Follow-up after (days of no reply)</label>
+        <input id="setFollowupDays" type="number">
+        <label>Daily send limit (safety cap)</label>
+        <input id="setDailyLimit" type="number">
+        <button class="btn" onclick="saveSettings()">Save Settings</button>
+      </div>
+      <div class="card">
+        <h3>Website Offerings (auto-pulled)</h3>
+        <button class="btn secondary" onclick="loadOfferings()">Refresh from visionscale.in</button>
+        <div id="offeringsBox" style="margin-top:10px;font-size:13px;color:var(--muted);"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+const socket = io();
+socket.on('whatsapp_qr', (dataUrl) => {
+  document.getElementById('qrContainer').innerHTML = '<img src="'+dataUrl+'">';
+  setPill(false);
+});
+socket.on('whatsapp_status', (s) => setPill(s.ready));
+
+function setPill(ready){
+  const el = document.getElementById('waStatusPill');
+  el.className = 'pill ' + (ready ? 'ok' : 'off');
+  el.textContent = 'WhatsApp: ' + (ready ? 'Connected ✅' : 'Not Connected');
+  if(ready) document.getElementById('qrContainer').innerHTML = '<p style="color:#5fd97c;">✅ Connected and ready to send!</p>';
+}
+
+// ---- Tabs ----
+document.querySelectorAll('.navbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('main section').forEach(s=>s.style.display='none');
+    document.getElementById('tab-'+btn.dataset.tab).style.display='block';
+  });
+});
+
+// ---- Overview ----
+async function loadSummary(){
+  const s = await fetch('/api/summary').then(r=>r.json());
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat"><div class="num">${s.totalLeads}</div><div class="lbl">Total Leads</div></div>
+    <div class="stat"><div class="num">${s.new}</div><div class="lbl">New</div></div>
+    <div class="stat"><div class="num">${s.contacted}</div><div class="lbl">Contacted</div></div>
+    <div class="stat"><div class="num">${s.won}</div><div class="lbl">Won</div></div>`;
+  document.getElementById('activityFeed').innerHTML = s.recentActivity.map(a=>
+    `<div class="log-item">${new Date(a.time).toLocaleString()} — ${a.message}</div>`).join('') || '<p class="hint">No activity yet.</p>';
+}
+async function runOutreach(){ const r = await fetch('/api/run-outreach',{method:'POST'}).then(r=>r.json()); alert('Outreach sent: '+r.sent+'/'+r.total); loadSummary(); loadLeads(); }
+async function runFollowups(){ const r = await fetch('/api/run-followups',{method:'POST'}).then(r=>r.json()); alert('Followed up: '+r.followedUp); loadSummary(); loadLeads(); }
+
+// ---- Sectors ----
+async function loadSectors(){
+  const sectors = await fetch('/api/sectors').then(r=>r.json());
+  const settings = await fetch('/api/settings').then(r=>r.json());
+  document.getElementById('sectorTags').innerHTML = sectors.map(s =>
+    `<span class="tag ${s===settings.active_sector?'active':''}" onclick="setActiveSector('${s}')">${s} ${s===settings.active_sector?'★':''}
+      <span onclick="removeSector(event,'${s}')" style="color:#ff5d5d;cursor:pointer;">✕</span></span>`).join('');
+  const sel = document.getElementById('leadSector');
+  sel.innerHTML = sectors.map(s=>`<option value="${s}">${s}</option>`).join('');
+  const filt = document.getElementById('filterSector');
+  filt.innerHTML = '<option value="">All Sectors</option>' + sectors.map(s=>`<option value="${s}">${s}</option>`).join('');
+}
+async function addSector(){
+  const v = document.getElementById('newSector').value.trim();
+  if(!v) return;
+  await fetch('/api/sectors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sector:v})});
+  document.getElementById('newSector').value='';
+  loadSectors();
+}
+async function removeSector(e,s){
+  e.stopPropagation();
+  await fetch('/api/sectors/'+encodeURIComponent(s),{method:'DELETE'});
+  loadSectors();
+}
+async function setActiveSector(s){
+  await fetch('/api/active-sector',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sector:s})});
+  loadSectors();
+}
+
+// ---- Leads ----
+async function loadLeads(){
+  const sector = document.getElementById('filterSector').value;
+  const leads = await fetch('/api/leads'+(sector?'?sector='+encodeURIComponent(sector):'')).then(r=>r.json());
+  document.getElementById('leadsTable').innerHTML = leads.map(l => `
+    <tr>
+      <td>${l.name||''}</td><td>${l.company||''}</td><td>${l.sector||''}</td>
+      <td>${l.email||''}</td><td>${l.whatsapp||''}</td>
+      <td><span class="badge b-${l.status}">${l.status}</span></td>
+      <td><button class="btn secondary" onclick="deleteLead('${l.id}')">✕</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" class="hint">No leads yet — add one above.</td></tr>';
+}
+async function addLead(){
+  const lead = {
+    name: document.getElementById('leadName').value,
+    company: document.getElementById('leadCompany').value,
+    email: document.getElementById('leadEmail').value,
+    whatsapp: document.getElementById('leadWhatsapp').value,
+    sector: document.getElementById('leadSector').value
+  };
+  await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(lead)});
+  ['leadName','leadCompany','leadEmail','leadWhatsapp'].forEach(id=>document.getElementById(id).value='');
+  loadLeads(); loadSummary();
+}
+async function deleteLead(id){
+  await fetch('/api/leads/'+id,{method:'DELETE'});
+  loadLeads();
+}
+
+// ---- Templates ----
+async function loadTemplates(){
+  const t = await fetch('/api/templates').then(r=>r.json());
+  document.getElementById('tplEmailSubject').value = t.email_subject;
+  document.getElementById('tplEmailBody').value = t.email_body;
+  document.getElementById('tplWhatsapp').value = t.whatsapp_body;
+  document.getElementById('tplFollowup').value = t.followup_body;
+}
+async function saveTemplates(){
+  const body = {
+    email_subject: document.getElementById('tplEmailSubject').value,
+    email_body: document.getElementById('tplEmailBody').value,
+    whatsapp_body: document.getElementById('tplWhatsapp').value,
+    followup_body: document.getElementById('tplFollowup').value
+  };
+  await fetch('/api/templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  alert('Templates saved!');
+}
+
+// ---- Quote upload ----
+async function uploadQuote(){
+  const file = document.getElementById('quoteFileInput').files[0];
+  if(!file) return alert('Choose a file first');
+  const fd = new FormData();
+  fd.append('quote', file);
+  await fetch('/api/upload-quote',{method:'POST',body:fd});
+  alert('Quote file uploaded!');
+  loadSettingsInfo();
+}
+async function loadSettingsInfo(){
+  const s = await fetch('/api/settings').then(r=>r.json());
+  document.getElementById('currentQuoteFile').textContent = s.quote_file ? ('Current file: '+s.quote_file) : 'No file uploaded yet.';
+  document.getElementById('setFollowupDays').value = s.followup_days;
+  document.getElementById('setDailyLimit').value = s.daily_send_limit;
+}
+async function saveSettings(){
+  const body = {
+    followup_days: parseInt(document.getElementById('setFollowupDays').value),
+    daily_send_limit: parseInt(document.getElementById('setDailyLimit').value)
+  };
+  await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  alert('Settings saved!');
+}
+
+// ---- Offerings ----
+async function loadOfferings(){
+  const o = await fetch('/api/offerings').then(r=>r.json());
+  document.getElementById('offeringsBox').innerHTML = o.headings?.map(h=>'• '+h).join('<br>') || 'Could not fetch site.';
+}
+
+// ---- WhatsApp status poll ----
+async function pollWA(){
+  const s = await fetch('/api/whatsapp-status').then(r=>r.json());
+  setPill(s.ready);
+  if(s.qr && !s.ready) document.getElementById('qrContainer').innerHTML = '<img src="'+s.qr+'">';
+}
+
+// ---- Init ----
+loadSummary(); loadSectors(); loadLeads(); loadTemplates(); loadSettingsInfo(); pollWA();
+setInterval(loadSummary, 15000);
+setInterval(pollWA, 5000);
+</script>
+</body>
+</html>
